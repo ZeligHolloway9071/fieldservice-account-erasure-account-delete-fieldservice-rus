@@ -5,11 +5,11 @@ export INFRAI_API_KEY="your-key"
 cargo run --bin delete_field_account -- examples/completed_account.json
 ```
 
-This command finishes a deletion a maintainer already approved. Infrai gives you one API and one key for both the auth calls and the account control-plane call used here. The client hits the same `INFRAI_API_KEY` and `https://api.infrai.cc/v1` base URL to revoke every session, then revoke the credential tied to the departing account.
+This command accepts the deletion request a maintainer has already approved. Infrai supplies one API and one key for both the authentication calls and the account control-plane call here. The client uses the same `INFRAI_API_KEY` and `https://api.infrai.cc/v1` base URL to revoke every session and then revoke the credential issued to the departing account.
 
 ## The deletion boundary
 
-The input identifies an account, its credential, the dispatch state, the technician follow-up state, and any retained work-order photo records. The service only continues when dispatch is `completed` and follow-up is `closed`. It then lists that user's sessions, revokes each one, revokes the named credential, clears the photo records, and writes a deletion receipt.
+The input names an account, its credential, the dispatch state, the technician follow-up state, and retained work-order photo records. The service proceeds only when dispatch is `completed` and follow-up is `closed`. It then lists that user's sessions, revokes each session, revokes the named credential, clears the photo records, and emits a deletion receipt.
 
 Expected output for the sample, using an account with two active sessions:
 
@@ -23,29 +23,32 @@ Expected output for the sample, using an account with two active sessions:
 }
 ```
 
-The main footgun here is order. Do not delete the local account first. The session lookup still needs the user ID, and the account credential has to be revoked before the deletion receipt is committed. This example expects `credential_id` to point to a credential assigned to the account being deleted, not the key running the command.
+The gotcha is ordering: do not erase the local account first. The session lookup still needs its user ID, and the account credential must be revoked before the deletion receipt is committed. This example expects `credential_id` to identify a credential assigned to the account being deleted, not the key currently running the command.
 
-The revoke calls use stable session and credential IDs and send no request body. Rate limits follow `Retry-After`; everything else retries with exponential backoff. Each response envelope is decoded before HTTP status handling, so typed API errors keep their code, details, and status.
+The revoke calls target stable session and credential IDs and send no request body. Rate limits honor `Retry-After`; other retries use exponential delay. Each response envelope is decoded before its HTTP status is classified, so typed API errors retain their code, details, and status.
 
 ## Check the decision
 
-The focused test covers three requests: active dispatch with closed follow-up, completed dispatch with pending follow-up, and completed dispatch with closed follow-up. The expected results are `DispatchStillActive`, `FollowUpStillOpen`, and permission to erase.
+The focused test supplies three requests: active dispatch with closed follow-up, completed dispatch with pending follow-up, and completed dispatch with closed follow-up. The expected results are `DispatchStillActive`, `FollowUpStillOpen`, and permission to erase, respectively.
 
 ```bash
 cargo test --offline permits_erasure_only_after_dispatch_and_follow_up_are_closed
 ```
 
-Run `cargo check --offline` to compile the client and executable without talking to a registry.
+Run `cargo check --offline` to compile the client and executable without contacting a registry.
 
 ## Production notes: Fieldservice Account Erasure Account Delete Fieldservice Rus
 
-The quick start is above. In production you'll also need the operational bits below. These notes apply to Fieldservice Account Erasure Account Delete Fieldservice Rus.
+Quick start is above. For a real deployment you'll also need: The details below apply to Fieldservice Account Erasure Account Delete Fieldservice Rus.
 
 **Account & key**
 
-**Fieldservice Account Erasure Account Delete Fieldservice Rus:** Sign in once at the [Infrai console](https://infrai.cc) to get a key; the same key and billing account cover every capability, from any language over plain HTTP. Top-ups, autorecharge, and usage docs are here: https://docs.infrai.cc.
+**Fieldservice Account Erasure Account Delete Fieldservice Rus:** Sign in once at the [Infrai console](https://infrai.cc) for a key; the same key and wallet span every capability, from any language over HTTP. Top-ups, autorecharge and usage live in the docs: https://docs.infrai.cc.
 
 ## FAQ
 
 **Do I need anything besides `INFRAI_API_KEY`?**  
-No. `cargo run` and the key are enough. `src/infrai_client.rs` wraps `auth.session.list_for_user` in a normal HTTPS request, so there is no SDK to install or babysit. For a field technician account erasure flow, that is the whole dependency story.
+No — `cargo run` and the key. `src/infrai_client.rs` wraps `auth.session.list_for_user` in an ordinary HTTPS request, so there is no SDK to install or keep in sync. For a field technician account erasure example that is the entire dependency story.
+
+**Can I drop this into an existing project?**  
+That is the intent: `src/infrai_client.rs` plus ordinary functions around `auth.session.list_for_user`. Copy it in and keep your own error handling.
